@@ -133,7 +133,10 @@ primary_region = "iad"          # Ashburn, Virginia — close to the exchange, a
   # Same tool, same three Eastern times as the Mac's launchd job, weekdays only, as a child
   # process. This copy is for the tabs, not the archive: the volume is 1 GB and a day of chains is
   # up to ~5 MB, so only the newest CHAINS_KEEP_DAYS days are kept. The Mac's tape keeps every day.
-  CHAINS = "1"
+  # Paused 2026-12-08: Cboe put its delayed option-chain feed behind a Cloudflare 403 on 2026-11-19,
+  # so every scheduled run failed all 6 ETFs x 3 retries. Keep the code intact; flip back to "1" once
+  # a replacement source is wired in.
+  CHAINS = "0"
   CHAINS_KEEP_DAYS = "14"
   # The anytime-touchdown tape (tools/td-tape.js --record, every 15 minutes, into /data/td) runs here
   # since 2026-10-16 (src/tdsched.js): on the Mac it ran from launchd, which does not fire while the

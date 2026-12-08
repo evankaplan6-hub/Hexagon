@@ -83,6 +83,7 @@ tools/week-report.js the weeks (2026-10-15): each Eastern week, crypto and SPY a
                   THE PREDICTION-MARKET DESK (paper, not the main focus: arbs, maker and snipe on since 2026-09-27; its books on / since 2026-09-29, old page /pm)
 server.js         HTTP + SSE server for both desks, .env loader, live-mode gate; journals START/STOP/CRASH
 src/sse.js        the dashboard stream's per-tab gzip, flushed per frame (the frames leave out the P&L histories via engine.snapshot; GET /api/history serves them)
+src/static.js     static asset serving for public/: content-hashed ETags, 304 Not Modified, gzip for text assets, split cache policies (open icons, vendored libs, authenticated floor)
 src/config.js     all tunables          src/engine.js    state, cash, positions, cycle loop
 src/decide.js     pure decision core: gates, ranking, sizing, exits, the settlement snipe (no I/O, no clock)
 src/agents.js     the six desks         src/matcher.js   cross-venue matching (Fed + games, every cycle)

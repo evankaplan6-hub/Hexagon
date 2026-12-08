@@ -63,6 +63,11 @@ const NOW = Date.parse('2026-10-17T18:40:00Z');
   // a minute's cache: a new line is not seen until the minute is up
   put('odds/odds.log', '2026-10-17T18:42:16.236Z ok odds-tape: 9 games, 9 with Pinnacle\n');
   ok('read at most once a minute', L.labStatus(dir, NOW + 30e3).tapes[0].state === 'idle' && L.labStatus(dir, NOW + 61e3).tapes[0].state === 'ok');
+  // a paused tape reports paused and its reason instead of reading stale failure logs, and caches separately
+  const paused = L.labStatus(dir, NOW + 61e3, 60e3, { paused: { chains: 'Cboe blocked its feed on Nov 19' } });
+  const pch = paused.tapes.find((t) => t.key === 'chains');
+  ok('a paused tape reports paused with its reason and no next kickoff', pch.state === 'paused' && pch.text === 'Cboe blocked its feed on Nov 19' && pch.kickoff === null && pch.reads === null, pch);
+  ok('paused config does not leak into an unpaused read of the same folder', L.labStatus(dir, NOW + 61e3).tapes.find((t) => t.key === 'chains').state === 'problem');
 }
 
 fs.rmSync(dir, { recursive: true, force: true });
