@@ -90,7 +90,9 @@ fi
 # Is each Mac job still loaded? On 2026-10-30 at 16:32 every user LaunchAgent on this Mac was removed, by
 # nothing on record; for ten days this step only said the log was old. A missing job is named here, the day it goes.
 jobs="$(launchctl list 2>/dev/null)"
-for j in pull:install-pull.sh chains:install-chains.sh tdtape:install-td-tape.sh; do
+# com.hexagon.chains paused 2026-12-08 (Cboe blocked its feed behind Cloudflare 403 on 2026-11-19);
+# add chains:install-chains.sh back here once a replacement option-chain source is wired in.
+for j in pull:install-pull.sh tdtape:install-td-tape.sh; do
   if ! printf '%s\n' "$jobs" | awk -v l="com.hexagon.${j%%:*}" '$3 == l { f = 1 } END { exit !f }'; then
     echo "PROBLEM: com.hexagon.${j%%:*} is not loaded in launchd (bash ops/${j#*:})"; bad=$((bad + 1))
   fi
@@ -112,10 +114,11 @@ say "5. the box: CPU pressure, commit, disk, probe files"
 # one ssh session for all of it, and nothing heavier than du: the box has one shared CPU.
 boxcall ssh console -a "$APP" -C "sh -c 'echo commit \$GIT_SHA; set -- \$(head -1 /proc/stat); t=\$((\$2+\$3+\$4+\$5+\$6+\$7+\$8+\$9)); echo \"cpu since boot: desk \$(((\$2+\$4)*100/t))%, held back by Fly (steal) \$((\$9*100/t))%\"; cat /proc/pressure/cpu; df -m /data | tail -1; echo \"probe files on the box: \$(ls /data/probes-*.jsonl 2>/dev/null | wc -l) files, \$(du -cm /data/probes-*.jsonl 2>/dev/null | tail -1 | cut -f1) MB\"'" 2>&1 | grep -v '^Connecting to' || bad=$((bad + 1))
 
-say "6. the option-chain tape on this Mac: the last run, the newest Cboe stamp per symbol, the last finished weekday"
-# Read-only (tools/chain-record.js --check). Added 2026-09-24: Cboe's feed froze from the 09-22
-# evening, 09-23 has no session quotes at all, and nothing here said so for a day and a half.
-node tools/chain-record.js --check || bad=$((bad + 1))
+say "6. the option-chain tape on this Mac: paused until a replacement source is chosen"
+# Cboe blocked its delayed feed behind Cloudflare 403 on 2026-11-19; CHAINS=0 on the box and
+# com.hexagon.chains unloaded on the Mac (2026-12-08). Run `node tools/chain-record.js --check`
+# once a new source is wired in.
+echo "paused: Cboe blocked its feed on 2026-11-19 (last recorded file in data/chains/ left intact)"
 
 say "7. the secrets backup: the newest encrypted image of .env and the Kalshi key, against both files"
 # ops/backup-secrets.sh, run by hand (it needs a passphrase typed at a prompt, so nothing schedules

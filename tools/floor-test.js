@@ -84,6 +84,7 @@ ok('a passed re-test date reads Done only once it records when it ran; otherwise
 ok('the odds tape is graded again after the NFL regular season', /k: 'rt-nfl', t: Date\.parse\('2027-01-11T/.test(js));
 ok('the lab counts the ideas tested and kept from one list, and one on test says so', /const TESTS = \[/.test(js) && /kept: 'testing'/.test(js) && (js.match(/kept: true/g) || []).length === 2);
 ok('a tape that has gone quiet says so, by how often it runs', /const TAPE_QUIET_H = \{ odds: 0\.5, td: 1, chains: 80 \}/.test(js) && /word: 'Quiet'/.test(js));
+ok('a paused tape renders neutrally as Paused rather than Problem or Quiet', /if \(t\.state === 'paused'\) return \{ cls: 'idle', glyph: '–', word: 'Paused'/.test(js));
 
 // ---- the games: every game a tile, at whatever stage
 ok('a tile is up next, bet, live, under way unbet, waiting on the result, left alone, won or lost', ['next', 'bet', 'live', 'late', 'wait', 'skip', 'won', 'lost'].every((st) => new RegExp(`'${st}'`).test(js)));

@@ -40,9 +40,10 @@ const engine = new Engine(cfg);
 const pmSummary = () => pmFloor(engine, cfg);
 // A desk that cannot load its ledger stays down with the reason in the log, and the page falls back
 // to the prediction-market floor: its positions still have to settle.
+const labPaused = cfg.chains ? {} : { chains: 'Paused: Cboe blocked its feed on Nov 19' };
 let desk = null;
 if (cfg.desk.on) {
-  try { desk = new Desk(cfg, { legacy: pmSummary, lab: () => labStatus(cfg.dataDir), onStall: deskStalled }); }
+  try { desk = new Desk(cfg, { legacy: pmSummary, lab: () => labStatus(cfg.dataDir, Date.now(), 60e3, { paused: labPaused }), onStall: deskStalled }); }
   catch (e) { console.error(`stocks/crypto/options desk not started: ${e.message}`); }
 }
 // START, STOP and CRASH in the journal (src/journal.js says why): a restart the desk did not ask
