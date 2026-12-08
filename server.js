@@ -15,6 +15,7 @@ const { actionRefusal, rebindRefusal, routeAsk } = require('./src/ask');
 const chaintape = require('./src/chaintape');
 const { crashRecord } = require('./src/journal');
 const sse = require('./src/sse');
+const { makeStatic } = require('./src/static');
 const session = require('./src/session');
 const guard = require('./src/loginguard').loginGuard();
 
@@ -60,8 +61,7 @@ function deskStalled(stalled) {
 const clients = new Set();
 const deskClients = new Set();
 const PUBLIC = path.join(__dirname, 'public');
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json',
-  '.webmanifest': 'application/manifest+json' };
+const serveStatic = makeStatic(PUBLIC);
 // What an iPhone, an iPad or a Mac fetches to put the floor on its Home Screen or in its Dock, before anyone
 // has logged in: the icons and the manifest that names them. They hold no figure from either desk, so they
 // are served to anyone, and nothing else is: without them the icon a phone saved was a picture of the login.
@@ -246,10 +246,7 @@ function handle(req, res) {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     return res.end(LOGIN_PAGE(false));
   }
-  if (OPEN_FILES.has(p)) {
-    res.writeHead(200, { 'content-type': MIME[path.extname(p)], 'cache-control': 'max-age=3600' });
-    return fs.createReadStream(path.join(PUBLIC, p)).on('error', () => res.end()).pipe(res);
-  }
+  if (OPEN_FILES.has(p)) return serveStatic(req, res, p, { open: true });
   if (!authed(req, who)) {
     if (/^Basic /.test(String(req.headers.authorization || '')) && guard.blocked(who)) return tooMany();
     // an API caller gets a 401 it can act on; a browser gets somewhere to type
@@ -403,12 +400,7 @@ function handle(req, res) {
   // The floor at / is the stocks, crypto and options desk; the prediction-market desk's own page,
   // unchanged, is at /pm while it winds down.
   const rel = p === '/' ? (desk ? '/desk.html' : '/index.html') : p === '/pm' ? '/index.html' : p;
-  const file = path.join(PUBLIC, path.normalize(rel));
-  if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
-    res.writeHead(404); return res.end('not found');
-  }
-  res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
-  fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);   // an unreadable file must not be an uncaught exception
+  return serveStatic(req, res, rel);
 }
 
 function failed(res, e) {
