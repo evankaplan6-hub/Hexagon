@@ -55,10 +55,15 @@ function nextKickoff(file, now) {
   return rows[0] || null;
 }
 
-function read(dataDir, now) {
+function read(dataDir, now, opts = {}) {
+  const paused = (opts && opts.paused) || {};
   return {
     tapes: TAPES.map((t) => {
       const run = lastRun(path.join(dataDir, t.dir, t.log));
+      if (paused[t.key]) {
+        const text = typeof paused[t.key] === 'string' ? paused[t.key] : 'Paused';
+        return { key: t.key, name: t.name, what: t.what, at: run ? run.at : null, state: 'paused', text, kickoff: null, game: null, reads: null };
+      }
       const k = t.lead ? nextKickoff(path.join(dataDir, t.dir, 'games.json'), now) : null;
       return { key: t.key, name: t.name, what: t.what, at: run ? run.at : null, state: run ? run.state : 'none', text: run ? run.text : '',
         kickoff: k ? k.at : null, game: k ? k.game : null, reads: k ? k.at - t.lead * 60e3 : null };
@@ -68,11 +73,14 @@ function read(dataDir, now) {
 
 // at most once a minute per folder: the frame goes out every two seconds to every open page
 const cache = new Map();
-function labStatus(dataDir, now = Date.now(), ttl = 60e3) {
-  const c = cache.get(dataDir);
+function labStatus(dataDir, now = Date.now(), ttl = 60e3, opts = {}) {
+  const paused = (opts && opts.paused) || {};
+  const pk = Object.keys(paused).sort().map((k) => `${k}=${paused[k]}`).join('&');
+  const key = pk ? `${dataDir}?${pk}` : dataDir;
+  const c = cache.get(key);
   if (c && now - c.t < ttl) return c.v;
-  const v = read(dataDir, now);
-  cache.set(dataDir, { t: now, v });
+  const v = read(dataDir, now, { paused });
+  cache.set(key, { t: now, v });
   return v;
 }
 

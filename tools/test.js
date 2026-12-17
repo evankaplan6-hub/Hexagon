@@ -3,13 +3,15 @@
 //
 // Each suite is a standalone script with its own exit code, so they can still be run one at a
 // time while working on one file. This just runs them all and refuses to be quiet about a failure.
-const { execFileSync } = require('child_process');
+const { execFile } = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const SUITES = [
   ['loginguard', 'the login throttle: ten wrong passwords in ten minutes, per address, forgiven by time and a right password'],
   ['session', 'the login cookie (30-day expiry, epoch, no forged expiry), the throttle key, and a stream client that stops reading'],
+  ['static', 'static asset serving: content-hashed ETags, 304 revalidation, gzip for text assets, split cache headers, and traversal refusal'],
   ['decide', 'the taker decision core: ranking, vetoes, sizing rails, exits'],
   ['probe', 'the thin-market probe: threshold, in-play exclusion, cooldown, darkness'],
   ['maker', 'the maker core: quoting, queue and fills, and the realised-P&L invariant'],
@@ -72,37 +74,67 @@ const SUITES = [
   ['tokens', "the desk's design tokens: every text colour at 4.5:1 or better on every surface in light and in dark, no colour of desk.css's own, no token that is not there, the system font, the app icons, and only they served before the login"],
 ];
 
-let failed = 0, totalPassed = 0;
-// This is a list, not a glob, so each suite carries a line saying what it covers. The price is that
-// a new tools/<name>-test.js nobody adds here would never run and nothing would say so (2026-09-24:
-// the docs named 24 of the 36 suites and no one could tell from npm test). So a file with no entry
-// fails the run, and so does an entry with no file.
-const onDisk = fs.readdirSync(__dirname).filter((f) => /-test\.js$/.test(f)).map((f) => f.slice(0, -'-test.js'.length));
-const listed = new Set(SUITES.map(([name]) => name));
-for (const name of onDisk.filter((n) => !listed.has(n)).sort()) { failed++; console.log(`FAIL  ${name.padEnd(9)} tools/${name}-test.js exists but is not in SUITES in tools/test.js, so it never ran`); }
-for (const [name, what] of SUITES) {
-  const file = path.join(__dirname, `${name}-test.js`);
-  let out = '', code = 0;
-  try { out = execFileSync(process.execPath, [file], { encoding: 'utf8' }); }
-  catch (e) { out = `${e.stdout || ''}${e.stderr || ''}`; code = e.status == null ? 1 : e.status; }
-  const tail = out.trim().split('\n').filter(Boolean).pop() || '(no output)';
-  const m = tail.match(/^(\d+) passed, (\d+) failed$/);
-  if (m) totalPassed += +m[1];
-  // a suite that exits 0 without its summary line stopped early (a promise nobody resolved) and
-  // asserted less than it claims: that is a failure, not a pass
-  if (code === 0 && !m) code = 1;
-  if (code !== 0) {
-    failed++;
-    console.log(`FAIL  ${name.padEnd(9)} ${tail}`);
-    console.log(out.split('\n').filter((l) => /^\s+FAIL/.test(l) || /^\s+got:/.test(l)).join('\n'));
-  } else {
-    console.log(`ok    ${name.padEnd(9)} ${String(m ? m[1] : '?').padStart(3)} assertions  ${what}`);
-  }
+function runNode(file) {
+  return new Promise((resolve) => {
+    execFile(process.execPath, [file], { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
+      const out = `${stdout || ''}${stderr || ''}`;
+      const code = !err ? 0 : typeof err.code === 'number' ? err.code : 1;
+      resolve({ out, code });
+    });
+  });
 }
 
-// golden is a diff harness, not an assertion suite: it must merely run clean.
-try { execFileSync(process.execPath, [path.join(__dirname, 'golden.js')], { encoding: 'utf8' }); console.log('ok    golden      fixed-fixture output (diff it by hand after a refactor)'); }
-catch (e) { failed++; console.log(`FAIL  golden      ${(e.stderr || e.stdout || '').trim().split('\n').pop()}`); }
+async function runPool(items, concurrency, worker) {
+  const results = new Array(items.length);
+  let next = 0;
+  const n = Math.max(1, Math.min(concurrency, items.length));
+  await Promise.all(Array.from({ length: n }, async () => {
+    while (next < items.length) {
+      const idx = next++;
+      results[idx] = await worker(items[idx], idx);
+    }
+  }));
+  return results;
+}
 
-console.log(`\n${totalPassed} assertions across ${SUITES.length} suites · ${failed ? `${failed} SUITE(S) FAILED` : 'all green'}`);
-process.exit(failed ? 1 : 0);
+(async () => {
+  let failed = 0, totalPassed = 0;
+  // This is a list, not a glob, so each suite carries a line saying what it covers. The price is that
+  // a new tools/<name>-test.js nobody adds here would never run and nothing would say so (2026-09-24:
+  // the docs named 24 of the 36 suites and no one could tell from npm test). So a file with no entry
+  // fails the run, and so does an entry with no file.
+  const onDisk = fs.readdirSync(__dirname).filter((f) => /-test\.js$/.test(f)).map((f) => f.slice(0, -'-test.js'.length));
+  const listed = new Set(SUITES.map(([name]) => name));
+  for (const name of onDisk.filter((n) => !listed.has(n)).sort()) { failed++; console.log(`FAIL  ${name.padEnd(9)} tools/${name}-test.js exists but is not in SUITES in tools/test.js, so it never ran`); }
+
+  const envJobs = Number(process.env.TEST_JOBS);
+  const jobs = Number.isInteger(envJobs) && envJobs > 0 ? envJobs : Math.max(1, Math.min(8, (os.cpus() || []).length || 4));
+  const tasks = [...SUITES.map(([name]) => path.join(__dirname, `${name}-test.js`)), path.join(__dirname, 'golden.js')];
+  const outputs = await runPool(tasks, jobs, runNode);
+
+  for (let i = 0; i < SUITES.length; i++) {
+    const [name, what] = SUITES[i];
+    let { out, code } = outputs[i];
+    const tail = out.trim().split('\n').filter(Boolean).pop() || '(no output)';
+    const m = tail.match(/^(\d+) passed, (\d+) failed$/);
+    if (m) totalPassed += +m[1];
+    // a suite that exits 0 without its summary line stopped early (a promise nobody resolved) and
+    // asserted less than it claims: that is a failure, not a pass
+    if (code === 0 && !m) code = 1;
+    if (code !== 0) {
+      failed++;
+      console.log(`FAIL  ${name.padEnd(9)} ${tail}`);
+      console.log(out.split('\n').filter((l) => /^\s+FAIL/.test(l) || /^\s+got:/.test(l)).join('\n'));
+    } else {
+      console.log(`ok    ${name.padEnd(9)} ${String(m ? m[1] : '?').padStart(3)} assertions  ${what}`);
+    }
+  }
+
+  // golden is a diff harness, not an assertion suite: it must merely run clean.
+  const golden = outputs[SUITES.length];
+  if (golden.code === 0) console.log('ok    golden      fixed-fixture output (diff it by hand after a refactor)');
+  else { failed++; console.log(`FAIL  golden      ${golden.out.trim().split('\n').pop() || '(no output)'}`); }
+
+  console.log(`\n${totalPassed} assertions across ${SUITES.length} suites · ${failed ? `${failed} SUITE(S) FAILED` : 'all green'}`);
+  process.exit(failed ? 1 : 0);
+})();

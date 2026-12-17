@@ -502,6 +502,7 @@
   const TAPE_QUIET_H = { odds: 0.5, td: 1, chains: 80 };
   const ago = (t) => { const s = Math.max(0, Math.round((S.now - t) / 1000)); return s < 90 ? `${s} second${s === 1 ? '' : 's'} ago` : s < 5400 ? `${Math.round(s / 60)} minutes ago` : s < 36 * 3600 ? `${Math.round(s / 3600)} hours ago` : `on ${ET_DATE.format(new Date(t))}`; };
   function tapeState(t) {
+    if (t.state === 'paused') return { cls: 'idle', glyph: '–', word: 'Paused', line: t.text ? cap(t.text) : 'Paused' };
     if (t.state === 'none' || !t.at) return { cls: 'warn', glyph: '–', word: 'Not running here', line: 'No run on record on this machine' };
     if (S.now - t.at > (TAPE_QUIET_H[t.key] || 2) * 3600e3) return { cls: 'warn', glyph: '!', word: 'Quiet', line: `Last ran ${ago(t.at)}: ${t.text}` };
     if (t.state === 'problem') return { cls: 'bad', glyph: '!', word: 'Problem', line: `${cap(t.text)} · ${ago(t.at)}` };
